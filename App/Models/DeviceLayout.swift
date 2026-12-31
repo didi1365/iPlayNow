@@ -30,6 +30,11 @@ enum DeviceLayout {
 		}
 	}()
 
+	/// The Island-safe zoom is tuned just for this model.
+	static var isIPhone16ProMax: Bool {
+		modelIdentifier == "iPhone17,2"
+	}
+
 	static var isFoldable: Bool {
 		!isPad && (knownFoldables.contains(modelIdentifier) || UserDefaults.standard.bool(forKey: seenInnerScreenKey))
 	}

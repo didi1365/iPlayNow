@@ -80,7 +80,7 @@ private extension StreamSettings {
 		let upscaling = upscaling.usesMetalFX && !MetalRenderer.supportsMetalFX ? UpscalingMode.sharp : upscaling
 		let hasHighRefresh = UIScreen.main.maximumFramesPerSecond > 60
 		return Self.summary([
-			displayMode.label,
+			displayMode.effective.label,
 			upscaling.label,
 			hasHighRefresh ? (highRefreshDisplay ? "120 Hz" : "60 Hz") : nil,
 			frameGeneration ? "Frame gen" : nil,
@@ -203,9 +203,13 @@ private struct DisplaySettingsPage: View {
 		UpscalingMode.allCases.filter { !$0.usesMetalFX || MetalRenderer.supportsMetalFX }
 	}
 
+	private var pictureSelection: Binding<DisplayMode> {
+		Binding(get: { settings.displayMode.effective }, set: { settings.displayMode = $0 })
+	}
+
 	private var rows: [GamepadRow] {
 		var rows = [
-			GamepadRow.picker("picture", $settings.displayMode, DisplayMode.allCases),
+			GamepadRow.picker("picture", pictureSelection, DisplayMode.availableCases),
 			.picker("upscaling", upscalingSelection, upscalingOptions),
 		]
 		if UIScreen.main.maximumFramesPerSecond > 60 { rows.append(.toggle("120hz", $settings.highRefreshDisplay)) }
@@ -217,12 +221,15 @@ private struct DisplaySettingsPage: View {
 	var body: some View {
 		Form {
 			Section {
-				Picker("Picture", selection: $settings.displayMode) {
-					ForEach(DisplayMode.allCases) { Text($0.label).tag($0) }
+				Picker("Picture", selection: pictureSelection) {
+					ForEach(DisplayMode.availableCases) { Text($0.label).tag($0) }
 				}
 				.gamepadRow("picture")
 			} footer: {
 				Text("Fit shows the whole picture, with black bars where the screen is a different shape to 16:9. Zoom fills the screen and crops the overflow.")
+				if DeviceLayout.isIPhone16ProMax {
+					Text("Island-safe zoom fills the area beside the Dynamic Island, reducing the crop without changing the stream resolution. Some edge content can still be cropped.")
+				}
 			}
 
 			Section {

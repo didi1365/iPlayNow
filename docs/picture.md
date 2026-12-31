@@ -19,7 +19,7 @@ GeForce NOW fixes these when it sets up the rig, so change them before you start
 
 Settings › Display. These can also be changed mid-game from the stream menu.
 
-- **Picture:** Fit shows the whole picture, with black bars where the screen is a different shape to 16:9. Zoom fills the screen and crops the edges.
+- **Picture:** Fit shows the whole picture, with black bars where the screen is a different shape to 16:9. Zoom fills the screen and crops the edges. **iPhone 16 Pro Max — Island-safe zoom** (only on that model) fills the landscape area beyond the Dynamic Island, keeping the picture out of the Island and reducing the crop. It follows the phone orientation and maps touch input to the visible picture. Some top/bottom content may still be cropped with a 16:9 stream; use Fit if you need every pixel. The stream resolution and other video settings are unchanged.
 - **Upscaling:** Sharp, MetalFX Spatial (enlarges the picture to the screen's resolution) or MetalFX 4K (enlarges it to 3840×2160 and then scales it down to the screen).
 - **120 Hz screen:** on ProMotion iPhones, gets each frame on screen sooner, for a little more battery.
 - **Stats:** Off, Simple or Advanced. Stats sit in the black bar above the picture.

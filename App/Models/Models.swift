@@ -36,9 +36,29 @@ enum DisplayMode: String, Codable, CaseIterable, Identifiable {
 	case fit
 	/// Fill the screen, cropping whatever overflows
 	case zoom
+	/// Fill the landscape area beyond the Dynamic Island on iPhone 16 Pro Max.
+	case islandSafeZoom
 
 	var id: String { rawValue }
-	var label: String { self == .fit ? "Fit" : "Zoom to fill" }
+	var label: String {
+		switch self {
+		case .fit: "Fit"
+		case .zoom: "Zoom to fill"
+		case .islandSafeZoom: "iPhone 16 Pro Max — Island-safe zoom"
+		}
+	}
+
+	static var availableCases: [DisplayMode] {
+		DeviceLayout.isIPhone16ProMax ? allCases : [.fit, .zoom]
+	}
+
+	/// A settings backup may have come from a different device.
+	var effective: DisplayMode {
+		self == .islandSafeZoom && !DeviceLayout.isIPhone16ProMax ? .fit : self
+	}
+
+	/// The dedicated zoom uses the existing Metal fill path, in a smaller viewport.
+	var rendererMode: DisplayMode { effective == .islandSafeZoom ? .zoom : effective }
 }
 
 

@@ -908,9 +908,15 @@ final class StreamMetalView: UIView {
 	}
 	private let mouse = TouchMouse()
 	private var touchMouse = false
-	/// The picture's width over height, and whether it's zoomed to fill the view
+	/// The picture's width over height, and how the video layer is fitted.
 	var videoAspect: CGFloat = 16.0 / 9.0
-	var fillsView = false
+	var displayMode: DisplayMode = .fit {
+		didSet { if displayMode != oldValue { setNeedsLayout() } }
+	}
+	var videoOrientation: UIInterfaceOrientation = .unknown {
+		didSet { if videoOrientation != oldValue { setNeedsLayout() } }
+	}
+	private var videoViewport: CGRect = .zero
 	static let frameGenerationCornerSize = CGSize(width: 130, height: 90)
 
 	/// Hot corner size in points, at the top-right and top-left of the view
@@ -942,6 +948,7 @@ final class StreamMetalView: UIView {
 	override func didMoveToWindow() {
 		super.didMoveToWindow()
 		if window == nil { resetTouches() }
+		setNeedsLayout()
 		updateDisplayLink()
 	}
 
@@ -974,20 +981,45 @@ final class StreamMetalView: UIView {
 		contentScaleFactor = scale
 		CATransaction.begin()
 		CATransaction.setDisableActions(true)
-		metalLayer.frame = bounds
+		let viewport = streamViewport(nativeScale: scale)
+		let viewportChanged = videoViewport != viewport
+		videoViewport = viewport
+		metalLayer.frame = viewport
 		metalLayer.contentsScale = scale
-		let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+		let size = CGSize(width: (viewport.width * scale).rounded(), height: (viewport.height * scale).rounded())
 		renderer.setDrawableSize(size)
 		CATransaction.commit()
 		let area = bounds.inset(by: safeAreaInsets)
 		let buttonY = bottomSystemButtonY(in: area)
-		if controls.frame != bounds || controlsArea != area || systemButtonY != buttonY {
+		if viewportChanged || controls.frame != bounds || controlsArea != area || systemButtonY != buttonY {
 			resetTouches()
 			controlsArea = area
 			systemButtonY = buttonY
 			controls.frame = bounds
 			controls.setLayout(in: area, systemButtonY: buttonY)
 		}
+	}
+
+	/// Keep the Metal layer entirely past the Island, rather than adding a shader
+	/// pass or changing the resolution negotiated with the streaming service.
+	private func streamViewport(nativeScale: CGFloat) -> CGRect {
+		guard displayMode == .islandSafeZoom, bounds.width > bounds.height else { return bounds }
+
+		var left = safeAreaInsets.left
+		var right = safeAreaInsets.right
+		// The hosting SwiftUI view ignores safe areas. The window is a second
+		// source of the hardware insets when those don't propagate to this view.
+		if let window {
+			let safe = convert(window.safeAreaLayoutGuide.layoutFrame, from: window)
+			left = max(left, safe.minX - bounds.minX)
+			right = max(right, bounds.maxX - safe.maxX)
+		}
+
+		let orientation = window?.windowScene?.interfaceOrientation ?? videoOrientation
+		return IslandZoomGeometry.viewport(
+			in: bounds, leftInset: left, rightInset: right,
+			islandSide: orientation == .landscapeLeft ? .right : orientation == .landscapeRight ? .left : .unknown,
+			nativeScale: nativeScale)
 	}
 
 	private func bottomSystemButtonY(in safeArea: CGRect) -> CGFloat {
@@ -1040,12 +1072,8 @@ final class StreamMetalView: UIView {
 	/// Where the renderer draws the picture: centred, fitted or filling
 	private var pictureRect: CGRect {
 		let aspect = videoAspect > 0 ? videoAspect : 16.0 / 9.0
-		var width = bounds.width, height = bounds.width / aspect
-		if fillsView ? height < bounds.height : height > bounds.height {
-			height = bounds.height
-			width = height * aspect
-		}
-		return CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+		let viewport = videoViewport.isEmpty ? bounds : videoViewport
+		return IslandZoomGeometry.picture(in: viewport, aspect: aspect, fills: displayMode != .fit)
 	}
 
 	// MARK: Touches
@@ -1096,7 +1124,7 @@ final class StreamMetalView: UIView {
 				frameGenerationTouches.insert(key)
 				continue
 			}
-			if touchMouse {
+			if touchMouse && (displayMode != .islandSafeZoom || videoViewport.contains(p)) {
 				_ = mouse.begin(key, at: p)
 			}
 		}

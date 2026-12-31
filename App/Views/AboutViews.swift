@@ -20,7 +20,9 @@ enum AppInfo {
 		(info?["IPlayNowSourceRef"] as? String).flatMap { $0.isEmpty || $0.hasPrefix("$(") ? nil : $0 } ?? "main"
 	}
 
-	static var sourceURL: URL { repository.appending(path: "tree/\(sourceRef)") }
+	static var sourceURL: URL {
+		URL(string: "https://github.com/didi1365/iPlayNow")!.appending(path: "tree/\(sourceRef)")
+	}
 }
 
 /// Something bundled into iPlayNow, with its licence text in Resources/Licenses

@@ -365,7 +365,7 @@ final class StreamSession {
 		input.feedback.phoneHapticsScale = new.phoneHaptics.scale
 		input.feedback.controllerVibrationScale = new.controllerVibration.scale
 		input.feedback.controllerRumbleRate = new.controllerRumbleRate
-		renderer?.setDisplayMode(new.displayMode)
+		renderer?.setDisplayMode(new.displayMode.rendererMode)
 		configureRenderer()
 	}
 
@@ -377,7 +377,7 @@ final class StreamSession {
 	/// a 60 fps game in a 120 fps stream still gets it on a 120 Hz screen
 	private func configureRenderer() {
 		renderer?.configure(
-			hdr: streamSettings.hdr, displayMode: settings.displayMode, upscaling: settings.upscaling,
+			hdr: streamSettings.hdr, displayMode: settings.displayMode.rendererMode, upscaling: settings.upscaling,
 			frameGeneration: settings.frameGeneration, fps: streamSettings.fps,
 			frameCapture: false, smoothing: false, screenHz: screenHz)
 	}

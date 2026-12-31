@@ -20,6 +20,7 @@ struct StreamView: View {
 	/// to turn the phone. Once a stream is landscape, AppDelegate locks it there.
 	@State private var portrait = false
 	@State private var windowSize: CGSize = .zero
+	@State private var videoOrientation: UIInterfaceOrientation = .unknown
 	@State private var hasController = ControllerInput.hasSupportedController
 	@State private var autoShowsControls = !ControllerInput.hasSupportedController
 	/// Picked on the no-controller screen, for this stream only
@@ -161,7 +162,8 @@ struct StreamView: View {
 					controlsStyle: VirtualControlsStyle(settings),
 					videoAspectForLetterbox: letterboxAspect(for: session),
 					videoAspect: videoAspect(for: session),
-					fillsView: session.settings.displayMode == .zoom,
+					displayMode: session.settings.displayMode.effective,
+					videoOrientation: videoOrientation,
 					touchMouse: session.settings.touchMouse,
 					onFrameGenerationTap: activateFrameGenerationShortcut,
 					onVirtualPad: { [weak session] in session?.setVirtualPad($0) },
@@ -326,6 +328,7 @@ struct StreamView: View {
 	}
 
 	private func update() {
+		if let orientation = interfaceOrientation { videoOrientation = orientation }
 		let size = windowSize
 		guard size.width > 0, size.height > 0 else { return }
 		let isFolded = DeviceLayout.isFolded(size)
@@ -525,7 +528,7 @@ struct StreamView: View {
 	}
 
 	private func letterboxAspect(for session: StreamSession) -> CGFloat? {
-		guard session.settings.displayMode == .fit else { return nil }
+		guard session.settings.displayMode.effective == .fit else { return nil }
 		return videoAspect(for: session)
 	}
 
@@ -1183,7 +1186,8 @@ private struct MetalStreamView: UIViewRepresentable {
 	let controlsStyle: VirtualControlsStyle
 	let videoAspectForLetterbox: CGFloat?
 	let videoAspect: CGFloat
-	let fillsView: Bool
+	let displayMode: DisplayMode
+	let videoOrientation: UIInterfaceOrientation
 	let touchMouse: Bool
 	let onFrameGenerationTap: () -> Void
 	let onVirtualPad: (VirtualPadState) -> Void
@@ -1207,7 +1211,8 @@ private struct MetalStreamView: UIViewRepresentable {
 		uiView.onVirtualPad = onVirtualPad
 		uiView.onMouse = onMouse
 		uiView.videoAspect = videoAspect
-		uiView.fillsView = fillsView
+		uiView.displayMode = displayMode
+		uiView.videoOrientation = videoOrientation
 		uiView.onReset = onReset
 		uiView.setControlsStyle(controlsStyle)
 		uiView.setInputMode(acceptsInput: acceptsInput, virtualControls: virtualControls, touchMouse: touchMouse)
