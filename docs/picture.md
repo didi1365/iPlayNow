@@ -8,7 +8,7 @@ Settings › Video, or per game (see [Per-game video settings](sign-in-and-libra
 
 - **Resolution** and **Frame rate:** up to 4K and 120 fps.
 - **Bitrate:** up to 100 Mbps. With **Auto bitrate** on, this is the starting bitrate for each Wi-Fi network (see [Connection](connection.md)).
-- **Codec:** H.265 or H.264.
+- **Codec:** H.265 or H.264, plus experimental hardware AV1 when the device supports it. If AV1 startup fails before video arrives, the app attempts HEVC on the same rig. HDR continues to use HEVC.
 - **HDR:** needs H.265 and a game that supports it.
 
 Your membership decides the most GeForce NOW will stream. 1440p, 4K, 120 fps and HDR need Ultimate.
@@ -23,6 +23,10 @@ Settings › Display. These can also be changed mid-game from the stream menu.
 - **Upscaling:** Sharp, MetalFX Spatial (enlarges the picture to the screen's resolution) or MetalFX 4K (enlarges it to 3840×2160 and then scales it down to the screen).
 - **120 Hz screen:** on ProMotion iPhones, gets each frame on screen sooner, for a little more battery.
 - **Stats:** Off, Simple or Advanced. Stats sit in the black bar above the picture.
+
+## iPhone 16 Pro Max presets
+
+The main Settings screen offers **Performance 16 Pro Max — 1440p120** (65 Mbps starting bitrate) and **Maximum quality — 4K120** (85 Mbps starting bitrate). Both enable Island-safe zoom, 120 Hz, Sharp scaling, automatic bitrate learning and Advanced stats; they select AV1 if hardware-supported, otherwise HEVC. HDR and frame generation are off to reduce local processing and latency. These are starting points, not guarantees of the resolution, frame rate or bitrate delivered by GeForce NOW. Per-game overrides take precedence. Advanced stats show both decoded FPS and actual drawable presentations per second, plus the smoothed local render-to-screen delay (not controller-to-screen latency).
 
 ## Frame generation
 

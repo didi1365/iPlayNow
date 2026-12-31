@@ -130,6 +130,12 @@ final class MetalRenderer {
 
 	/// Frames presented (stats)
 	private(set) var presentedFrames = 0
+	// Written/read under lock. Actual CAMetalDrawable presentation, not submission.
+	private var displayedFrameCount = 0
+	private var renderToScreenMs = 0.0
+	var presentationSnapshot: (frames: Int, delayMs: Double) {
+		lock.withLock { (displayedFrameCount, renderToScreenMs) }
+	}
 	/// Frames made by frame generation, and skipped because we were behind (stats)
 	private(set) var generatedFrames = 0
 	private(set) var skippedFrames = 0
@@ -370,6 +376,7 @@ final class MetalRenderer {
 
 	/// Call with `renderLock` held
 	private func render(_ pixelBuffer: CVPixelBuffer) {
+		let renderStartedAt = CACurrentMediaTime()
 		lock.lock()
 		let layer = self.layer
 		let target = drawableSize
@@ -617,7 +624,7 @@ final class MetalRenderer {
 			return
 		}
 		drawFrame(luma: lumaTex, chroma: chromaTex, to: drawable.texture, in: commandBuffer)
-		track(drawable, in: commandBuffer, captureSeq: realSeq, capture: capture)
+		track(drawable, in: commandBuffer, captureSeq: realSeq, capture: capture, renderStartedAt: renderStartedAt)
 		#if targetEnvironment(simulator)
 		// The simulator has no paced presentation, so the real frame just follows the generated one
 		commandBuffer.present(drawable)
@@ -850,7 +857,7 @@ final class MetalRenderer {
 	/// Call before committing `commandBuffer`.
 	private func track(
 		_ drawable: CAMetalDrawable, in commandBuffer: MTLCommandBuffer, captureSeq: Int? = nil,
-		capture: FrameCapture? = nil
+		capture: FrameCapture? = nil, renderStartedAt: CFTimeInterval? = nil
 	) {
 		lock.withLock { inFlight += 1 }
 		#if targetEnvironment(simulator)
@@ -866,7 +873,15 @@ final class MetalRenderer {
 		drawable.addPresentedHandler { [weak self] shown in
 			if let captureSeq, let capture { capture.presented(seq: captureSeq, at: shown.presentedTime) }
 			guard let self else { return }
-			self.lock.withLock { self.inFlight -= 1 }
+			self.lock.withLock {
+				self.inFlight -= 1
+				guard shown.presentedTime > 0 else { return }
+				self.displayedFrameCount += 1
+				if let started = renderStartedAt, shown.presentedTime >= started {
+					let delay = (shown.presentedTime - started) * 1000
+					self.renderToScreenMs = self.renderToScreenMs == 0 ? delay : 0.9 * self.renderToScreenMs + 0.1 * delay
+				}
+			}
 		}
 		#endif
 	}

@@ -11,6 +11,10 @@ struct StreamStats: Equatable {
 	var height: Int = 0
 	var decodeMs: Double = 0
 	var pingMs: Double = 0
+	var actualCodec: String?
+	/// Real display callbacks per second, not game or decoder FPS.
+	var displayedFPS: Double = 0
+	var renderToScreenMs: Double = 0
 	/// Packets lost in the last second, and since connecting
 	var packetsLost = 0
 	var totalPacketsLost = 0
@@ -95,6 +99,7 @@ final class StreamSession {
 	@ObservationIgnored private var mouseRemainder = CGVector.zero
 	@ObservationIgnored private var lastStats: NVSTStats?
 	@ObservationIgnored private var lastStatsTime: CFTimeInterval = 0
+	@ObservationIgnored private var lastDisplayed = 0
 	@ObservationIgnored private var lastGenerated = 0
 	@ObservationIgnored private var lastSkipped = 0
 	@ObservationIgnored private var lastRepeated = 0
@@ -180,10 +185,15 @@ final class StreamSession {
 		let id = streamID
 		let s = streamSettings
 		let size = s.resolution.size
+		let codec: NVSTCodec = switch s.effectiveCodec {
+		case .h265: .hevc
+		case .h264: .h264
+		case .av1: .av1
+		}
 		let config = NVSTStreamConfig(
 			sessionID: session.id, rtspsEndpoints: session.rtspsEndpoints,
 			width: size.width, height: size.height, fps: s.fps,
-			maxBitrateKbps: s.bitrateMbps * 1000, codec: s.effectiveCodec == .h265 ? .hevc : .h264, hdr: s.hdr,
+			maxBitrateKbps: s.bitrateMbps * 1000, codec: codec, hdr: s.hdr,
 			microphone: s.microphone && AVAudioApplication.shared.recordPermission == .granted)
 		let stream = NVSTStream(config: config)
 		self.stream = stream
@@ -191,6 +201,7 @@ final class StreamSession {
 		configureRenderer()
 		renderer.resetSmoothing()
 		renderer.setPaused(paused)
+		lastDisplayed = renderer.presentationSnapshot.frames
 		lastGenerated = renderer.generatedFrames
 		lastSkipped = renderer.skippedFrames
 		lastRepeated = renderer.repeatedFrames
@@ -240,7 +251,12 @@ final class StreamSession {
 			} catch {
 				guard let self, self.streamID == id else { return }
 				log.error("Stream start failed: \(error.localizedDescription, privacy: .public)")
+				let fallback = self.fallBackFromAV1IfNeeded()
 				self.teardown()
+				if fallback {
+					self.beginReconnect(reason: "AV1 could not start; retrying with HEVC.")
+					return
+				}
 				if case .reconnecting = self.state {
 					self.reconnectFailed(error.localizedDescription)
 					return
@@ -255,7 +271,13 @@ final class StreamSession {
 		guard id == streamID else { return }
 		log.notice("Stream ended: \(String(describing: end), privacy: .public)")
 		let wasPlaying = state == .streaming
+		let fallback: Bool
+		if case .failed = end { fallback = fallBackFromAV1IfNeeded() } else { fallback = false }
 		teardown()
+		if fallback {
+			beginReconnect(reason: "AV1 could not produce video; retrying with HEVC.")
+			return
+		}
 		switch end {
 		case .failed(let reason) where wasPlaying:
 			// The connection dropped, not the game: the rig is probably still there
@@ -269,6 +291,16 @@ final class StreamSession {
 			let launch = launch
 			Task { await launch.end() }
 		}
+	}
+
+	/// Retry the existing rig with HEVC once if AV1 failed before delivering video.
+	/// The change applies to this session only, not the user's saved preference.
+	private func fallBackFromAV1IfNeeded() -> Bool {
+		guard stream?.config.codec == .av1, (lastStats?.framesDecoded ?? 0) == 0,
+			launch.canRejoin else { return false }
+		streamSettings.codec = .h265
+		log.notice("AV1 startup failed; trying HEVC on the existing rig")
+		return true
 	}
 
 	// MARK: - Reconnect
@@ -572,7 +604,10 @@ final class StreamSession {
 			lastStats = n
 			lastStatsTime = now
 		}
-		guard let last = lastStats else { return }
+		guard let last = lastStats else {
+			lastDisplayed = renderer?.presentationSnapshot.frames ?? 0
+			return
+		}
 		let seconds = max(0.25, now - lastStatsTime)
 		var s = StreamStats()
 		s.fps = Double(n.framesDecoded - last.framesDecoded) / seconds
@@ -581,6 +616,7 @@ final class StreamSession {
 		s.height = n.height
 		s.decodeMs = n.decodeMs
 		s.pingMs = n.pingMs
+		s.actualCodec = n.codec
 		s.packetsLost = max(0, n.packetsLost - last.packetsLost)
 		s.totalPacketsLost = n.packetsLost
 		let received = max(0, n.packetsReceived - last.packetsReceived)
@@ -589,6 +625,10 @@ final class StreamSession {
 		s.controller = input.controllerName
 		if let renderer {
 			s.displayHz = renderer.displayHz
+			let presentation = renderer.presentationSnapshot
+			s.displayedFPS = Double(max(0, presentation.frames - lastDisplayed)) / seconds
+			s.renderToScreenMs = presentation.delayMs
+			lastDisplayed = presentation.frames
 			s.frameGenActive = settings.frameGeneration && renderer.frameGenRunning
 			if settings.frameGeneration, !s.frameGenActive {
 				s.frameGenOffReason = frameGenOffReason(gameFPS: renderer.gameFPS)

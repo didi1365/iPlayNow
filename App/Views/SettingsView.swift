@@ -10,6 +10,20 @@ struct StreamSettingsForm: View {
 
 	var body: some View {
 		if showsVideo {
+			if DeviceLayout.isIPhone16ProMax {
+				Section {
+					Button("Performance 16 Pro Max — 1440p120") {
+						settings.applyIPhone16ProMaxProfile()
+					}
+					.gamepadRow("profile.performance")
+					Button("Maximum quality — 4K120") {
+						settings.applyIPhone16ProMaxProfile(maxQuality: true)
+					}
+					.gamepadRow("profile.quality")
+				} footer: {
+					Text("Applies shared settings, with Island-safe zoom, 120 Hz, AV1 when hardware-supported, and HDR and frame generation off for lower latency. GeForce NOW must allow the requested resolution and frame rate. Custom game settings still take precedence.")
+				}
+			}
 			VideoSettingsSection(settings: $settings)
 		}
 
@@ -27,7 +41,11 @@ struct StreamSettingsForm: View {
 	/// The rows above, for a controller
 	static func gamepadRows(_ settings: Binding<StreamSettings>, showsVideo: Bool = true,
 		open: @escaping (SettingsPage) -> Void) -> [GamepadRow] {
-		(showsVideo ? VideoSettingsSection.gamepadRows(settings) : [])
+		let profiles: [GamepadRow] = showsVideo && DeviceLayout.isIPhone16ProMax ? [
+			.init(id: "profile.performance", confirmLabel: "Apply", activate: { settings.wrappedValue.applyIPhone16ProMaxProfile() }),
+			.init(id: "profile.quality", confirmLabel: "Apply", activate: { settings.wrappedValue.applyIPhone16ProMaxProfile(maxQuality: true) }),
+		] : []
+		return profiles + (showsVideo ? VideoSettingsSection.gamepadRows(settings) : [])
 			+ [SettingsPage.display, .controller, .virtualControls, .audio].map { page in
 				GamepadRow.link(page.rowID) { open(page) }
 			}
@@ -562,8 +580,8 @@ struct VideoSettingsSection: View {
 			rows.append(.toggle("video.autoBitrate", settings.autoBitrate))
 		}
 		if !s.hdr {
-			let flip = { settings.wrappedValue.codec = settings.wrappedValue.effectiveCodec == .h265 ? .h264 : .h265 }
-			rows.append(GamepadRow(id: "video.codec", confirmLabel: "Change", activate: flip, adjust: { _ in flip() }))
+			let codec = Binding<VideoCodecChoice>(get: { settings.wrappedValue.effectiveCodec }, set: { settings.wrappedValue.codec = $0 })
+			rows.append(.picker("video.codec", codec, VideoCodecChoice.availableCases))
 		}
 		if StreamSettings.screenSupportsHDR || s.hdr {
 			rows.append(.toggle("video.hdr", settings.hdr))
@@ -599,7 +617,7 @@ struct VideoSettingsSection: View {
 				}
 			}
 			Picker("Codec", selection: Binding(get: { settings.effectiveCodec }, set: { settings.codec = $0 })) {
-				ForEach(VideoCodecChoice.allCases) { Text($0.label).tag($0) }
+				ForEach(VideoCodecChoice.availableCases) { Text($0.label).tag($0) }
 			}
 			.disabled(settings.hdr)
 			.gamepadRow("video.codec")
@@ -611,6 +629,9 @@ struct VideoSettingsSection: View {
 			Text(customGameName.map { "Video for \($0)" } ?? "Video")
 		} footer: {
 			Text("Your membership decides the most GeForce NOW will stream. 1440p, 4K, 120 fps and HDR need Ultimate, and HDR needs H.265 and a game that supports it. These can't change during a game.")
+			if VideoCodecChoice.supportsHardwareAV1 {
+				Text("AV1 uses the hardware decoder and is experimental. If startup fails before video arrives, the app tries HEVC on the same rig. HDR remains on HEVC.")
+			}
 			if customGameName == nil {
 				Text("Auto bitrate learns the bitrate that works on each Wi-Fi network, starting from the one above. After a clean game it tries a little more next time, and after a game that dropped video it uses less. On mobile data, and for games with their own video settings, the bitrate above is used as is.")
 			}
@@ -632,7 +653,10 @@ struct VideoSettingsSummary: View {
 			LabeledContent("Resolution", value: settings.resolution.label)
 			LabeledContent("Frame rate", value: "\(settings.fps) fps")
 			LabeledContent("Maximum bitrate", value: "\(settings.bitrateMbps) Mbps")
-			LabeledContent("Codec", value: settings.effectiveCodec.label)
+			LabeledContent("Requested codec", value: settings.effectiveCodec.label)
+			if let codec = stats.actualCodec {
+				LabeledContent("Streaming codec", value: codec)
+			}
 			LabeledContent("HDR", value: settings.hdr ? "On" : "Off")
 			if stats.width > 0 {
 				LabeledContent("Streaming at", value: "\(stats.width)×\(stats.height)")

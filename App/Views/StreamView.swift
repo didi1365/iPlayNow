@@ -1069,7 +1069,7 @@ private struct StatsOverlay: View {
 		.minimumScaleFactor(0.7)
 	}
 
-	private var codec: String { "\(settings.effectiveCodec == .h265 ? "HEVC" : "H.264")\(settings.hdr ? " HDR" : "")" }
+	private var codec: String { "\(stats.actualCodec ?? settings.effectiveCodec.shortLabel)\(settings.hdr ? " HDR" : "")" }
 
 	private var simpleItems: [Item] {
 		var items = [
@@ -1094,6 +1094,8 @@ private struct StatsOverlay: View {
 			Item(label: "ping", value: stats.pingMs > 0 ? String(format: "%.0fms", stats.pingMs) : "–", warn: stats.pingMs > 40),
 			Item(label: "lost", value: "\(stats.packetsLost)/\(stats.totalPacketsLost)", warn: stats.packetsLost > 0),
 			Item(label: "dec", value: String(format: "%.1fms", stats.decodeMs)),
+			Item(label: "shown", value: String(format: "%.0f fps", stats.displayedFPS)),
+			Item(label: "render→screen", value: stats.renderToScreenMs > 0 ? String(format: "%.1fms", stats.renderToScreenMs) : "–"),
 		]
 		if settings.frameGeneration {
 			if stats.frameGenActive {

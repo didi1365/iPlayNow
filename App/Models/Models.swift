@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 import UIKit
+import VideoToolbox
+import CoreMedia
 
 // MARK: - Stream settings
 
@@ -26,9 +28,29 @@ enum StreamResolution: Int, Codable, CaseIterable, Identifiable {
 enum VideoCodecChoice: String, Codable, CaseIterable, Identifiable {
 	case h265
 	case h264
+	case av1
 
 	var id: String { rawValue }
-	var label: String { self == .h265 ? "H.265 (HEVC)" : "H.264" }
+	var label: String {
+		switch self {
+		case .h265: "H.265 (HEVC)"
+		case .h264: "H.264"
+		case .av1: "AV1 (experimental)"
+		}
+	}
+	var shortLabel: String {
+		switch self {
+		case .h265: "HEVC"
+		case .h264: "H.264"
+		case .av1: "AV1"
+		}
+	}
+	static var supportsHardwareAV1: Bool {
+		VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)
+	}
+	static var availableCases: [VideoCodecChoice] {
+		supportsHardwareAV1 ? allCases : [.h265, .h264]
+	}
 }
 
 enum DisplayMode: String, Codable, CaseIterable, Identifiable {
@@ -256,8 +278,27 @@ struct StreamSettings: Codable, Equatable {
 	/// Experimental: make an in-between frame for each pair of real ones (FrameGen.metal)
 	var frameGeneration: Bool = false
 
-	/// HDR needs HEVC
-	var effectiveCodec: VideoCodecChoice { hdr ? .h265 : codec }
+	/// Keep HDR on the established HEVC path until AV1 HDR is device-tested.
+	var effectiveCodec: VideoCodecChoice {
+		if hdr { return .h265 }
+		return codec == .av1 && !VideoCodecChoice.supportsHardwareAV1 ? .h265 : codec
+	}
+
+	/// A deliberate, reversible preset. Never overwrites custom per-game video settings.
+	mutating func applyIPhone16ProMaxProfile(maxQuality: Bool = false) {
+		guard DeviceLayout.isIPhone16ProMax else { return }
+		resolution = maxQuality ? .p2160 : .p1440
+		fps = 120
+		bitrateMbps = maxQuality ? 85 : 65
+		autoBitrate = true
+		codec = VideoCodecChoice.supportsHardwareAV1 ? .av1 : .h265
+		hdr = false
+		displayMode = .islandSafeZoom
+		highRefreshDisplay = true
+		upscaling = .sharp
+		frameGeneration = false
+		statsMode = .advanced
+	}
 
 	/// The video part, which a game can override
 	var video: VideoSettings {

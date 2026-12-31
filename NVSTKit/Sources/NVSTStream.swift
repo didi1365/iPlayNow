@@ -8,7 +8,7 @@ import os
 // (MIT) with the app, WebRTC and diagnostics coupling removed.
 
 public enum NVSTCodec: String, Sendable {
-	case h264 = "H264", hevc = "HEVC"
+	case h264 = "H264", hevc = "HEVC", av1 = "AV1"
 }
 
 public struct NVSTStreamConfig: Sendable {
@@ -110,6 +110,8 @@ public struct NVSTStats: Sendable {
 	public var height: Int
 	public var decodeMs: Double
 	public var pingMs: Double
+	/// Actual negotiated codec, from the decoder rather than the requested setting.
+	public var codec: String
 }
 
 public enum NVSTStreamError: LocalizedError, Sendable {
@@ -831,7 +833,7 @@ actor NVSTRunner {
 			packetsReceived: Int(clamping: stats.authenticatedPackets),
 			framesLost: Int(clamping: stats.abandonedFrames &+ decoder.failedFrameCount),
 			width: size.count == 2 ? size[0] : 0, height: size.count == 2 ? size[1] : 0,
-			decodeMs: pipeline.snapshot.decodeP50Milliseconds, pingMs: max(0, ping)))
+			decodeMs: pipeline.snapshot.decodeP50Milliseconds, pingMs: max(0, ping), codec: decoder.codec.rawValue))
 	}
 
 	private func finish(_ end: NVSTEnd) {

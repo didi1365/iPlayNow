@@ -1,7 +1,7 @@
 name: Island zoom test IPA
 on:
   push:
-    branches: [iphone16pm-island-zoom]
+    branches: [iphone16pm-island-zoom, iphone16pm-performance]
   workflow_dispatch:
 
 permissions:
@@ -40,7 +40,7 @@ jobs:
         run: unzip -t build/iPlayNow.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: iPlayNow-iPhone16ProMax-test
+          name: iPlayNow-iPhone16ProMax-performance-test
           path: build/iPlayNow.ipa
           if-no-files-found: error
           retention-days: 7
