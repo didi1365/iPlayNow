@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Local display geometry; no streaming settings or input packets are changed.
 enum IslandZoomGeometry {

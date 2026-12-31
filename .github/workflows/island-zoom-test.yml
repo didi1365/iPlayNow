@@ -21,7 +21,7 @@ jobs:
         run: xcodebuild -version
       - name: Test local picture geometry
         run: |
-          swiftc App/Models/IslandZoomGeometry.swift tests/IslandZoomGeometryTests.swift -o /tmp/island-zoom-tests
+          xcrun --sdk macosx swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" App/Models/IslandZoomGeometry.swift tests/IslandZoomGeometryTests.swift -o /tmp/island-zoom-tests
           /tmp/island-zoom-tests
       - name: Install build tools
         env:
